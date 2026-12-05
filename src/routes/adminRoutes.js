@@ -1,5 +1,6 @@
 const express = require('express');
 const auth = require('../middleware/auth');
+const manage = require('../controllers/manageController');
 const { adminLogin, adminCreateSchool, adminListSchools, adminDeleteSchool, adminListSchoolsFull, adminUpdateSchool, adminCountStudentsByBus, adminGetSchoolDriverLocations } = require('../controllers/adminController');
 const { adminLoginValidator, adminCreateSchoolValidator, adminUpdateSchoolValidator } = require('../validators/adminValidators');
 
@@ -13,13 +14,13 @@ router.post('/schools', auth('admin'), adminCreateSchoolValidator, adminCreateSc
 router.get('/schools', auth('admin'), adminListSchools);
 router.delete('/schools/:id', auth('admin'), adminDeleteSchool);
 
-// Admin: full school data (public)
-router.get('/schools/full', adminListSchoolsFull);
+// Admin: full school data
+router.get('/schools/full', auth('admin'), adminListSchoolsFull);
 
 // Admin: update school (excluding phone)
 router.patch('/schools/:id', auth('admin'), adminUpdateSchoolValidator, adminUpdateSchool);
 
-// Admin: count students under a particular bus for a given school (public)
+// Admin: count students under a particular bus for a given school
 router.get('/schools/:id/buses/:busNumber/students/count', adminCountStudentsByBus);
 
 // Admin: get all driver locations for a particular school
@@ -37,38 +38,22 @@ router.get('/drivers/:driverId/route-history', auth('admin'), async (req, res) =
   return getDriverRouteHistoryByDate(req, res);
 });
 
-// Public: Update school district (temporary endpoint for data migration)
-router.patch('/schools/:id/district', async (req, res) => {
-  const { id } = req.params;
-  const { district } = req.body;
-  
-  if (!id || !district) {
-    return res.status(400).json({ error: 'id and district required' });
-  }
-  
-  try {
-    const MSchool = require('../models/mongoose/School');
-    const doc = await MSchool.findByIdAndUpdate(
-      id, 
-      { district }, 
-      { new: true }
-    );
-    
-    if (!doc) {
-      return res.status(404).json({ error: 'School not found' });
-    }
-    
-    return res.json({
-      success: true,
-      school: {
-        id: String(doc._id),
-        schoolName: doc.schoolName,
-        district: doc.district
-      }
-    });
-  } catch (error) {
-    return res.status(500).json({ error: error.message });
-  }
-});
+// ---- Drivers (per school) ----
+router.get('/schools/:schoolId/drivers', auth('admin'), manage.adminListDrivers);
+router.post('/schools/:schoolId/drivers', auth('admin'), manage.adminCreateDriver);
+router.patch('/drivers/:driverId', auth('admin'), manage.adminUpdateDriver);
+router.delete('/drivers/:driverId', auth('admin'), manage.adminDeleteDriver);
+
+// ---- Students (per school) ----
+router.get('/schools/:schoolId/students', auth('admin'), manage.adminListStudents);
+router.post('/schools/:schoolId/students', auth('admin'), manage.adminCreateStudent);
+router.patch('/students/:studentId', auth('admin'), manage.adminUpdateStudent);
+router.delete('/students/:studentId', auth('admin'), manage.adminDeleteStudent);
+
+// ---- Buses (per school, derived from drivers) ----
+router.get('/schools/:schoolId/buses', auth('admin'), manage.adminListBuses);
+
+// ---- Reset a school's password (admin only) ----
+router.post('/schools/:schoolId/reset-password', auth('admin'), manage.adminResetSchoolPassword);
 
 module.exports = router;

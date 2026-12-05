@@ -45,29 +45,37 @@ async function adminCreateSchool(req, res) {
   const { schoolName, schoolAddress, district, coordinates, phone, password, logoUrl, agentId } = req.body;
 
   if (process.env.MONGODB_URI && MSchool) {
-    const existing = await MSchool.findOne({ phone });
-    if (existing) return res.status(400).json({ error: 'School already exists' });
-    const passwordHash = await hashPassword(password);
-    const doc = await MSchool.create({
-      schoolName,
-      schoolAddress,
-      district,
-      location: coordinates ? { type: 'Point', coordinates: [coordinates.lng, coordinates.lat] } : undefined,
-      logoUrl,
-      phone,
-      passwordHash,
-      role: 'school',
-      agentId: agentId || undefined,
-    });
-    return res.status(201).json({
-      id: String(doc._id),
-      schoolName: doc.schoolName,
-      schoolAddress: doc.schoolAddress,
-      coordinates: coordinates || (doc.location ? { lat: doc.location.coordinates[1], lng: doc.location.coordinates[0] } : undefined),
-      logoUrl: doc.logoUrl,
-      phone: doc.phone,
-      agentId: doc.agentId ? String(doc.agentId) : null,
-    });
+    try {
+      const existing = await MSchool.findOne({ phone });
+      if (existing) return res.status(400).json({ error: 'School already exists' });
+      const passwordHash = await hashPassword(password);
+      const doc = await MSchool.create({
+        schoolName,
+        schoolAddress,
+        district,
+        location: coordinates ? { type: 'Point', coordinates: [coordinates.lng, coordinates.lat] } : { type: 'Point', coordinates: [0, 0] },
+        logoUrl,
+        phone,
+        passwordHash,
+        role: 'school',
+        agentId: agentId || undefined,
+      });
+      return res.status(201).json({
+        id: String(doc._id),
+        schoolName: doc.schoolName,
+        schoolAddress: doc.schoolAddress,
+        district: doc.district,
+        coordinates: (doc.location && doc.location.coordinates && doc.location.coordinates[0] !== 0)
+          ? { lat: doc.location.coordinates[1], lng: doc.location.coordinates[0] }
+          : (coordinates || undefined),
+        logoUrl: doc.logoUrl,
+        phone: doc.phone,
+        agentId: doc.agentId ? String(doc.agentId) : null,
+      });
+    } catch (e) {
+      console.error('[adminCreateSchool]', e.message);
+      return res.status(500).json({ error: e.message || 'Failed to create school' });
+    }
   } else {
     const existing = findSchoolByPhone(phone);
     if (existing) return res.status(400).json({ error: 'School already exists' });
